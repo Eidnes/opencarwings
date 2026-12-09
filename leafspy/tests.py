@@ -221,3 +221,66 @@ class TripViewTests(TestCase):
     def test_unknown_trip_404(self):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse("leafspy_trip", args=[VIN, 999999])).status_code, 404)
+
+
+
+def _with_demo_middleware():
+    from django.conf import settings as s
+    return s.MIDDLEWARE + ["leafspy.middleware.DemoReadOnlyMiddleware"]
+
+
+@override_settings(LEAFSPY_UPLOAD_ENABLED=True, LEAFSPY_DEMO_USERNAME="demo", LEAFSPY_DEMO_PASSWORD="demo-password")
+class DemoAccountTests(TestCase):
+    def setUp(self):
+        from django.test.utils import override_settings as ovr
+        self._mw = ovr(MIDDLEWARE=_with_demo_middleware())
+        self._mw.enable()
+        from .demo import seed_demo
+        self.car = seed_demo()
+        self.demo = User.objects.get(username="demo")
+
+    def tearDown(self):
+        self._mw.disable()
+
+    def test_seed_creates_recent_trips_and_is_repeatable(self):
+        from .demo import seed_demo, JOURNEYS
+        first = LeafSpyReading.objects.filter(car=self.car).count()
+        seed_demo()
+        self.assertEqual(LeafSpyReading.objects.filter(car=self.car).count(), first)
+        trips = compute_trips(list(LeafSpyReading.objects.filter(car=self.car).order_by("received_at", "id")))
+        self.assertEqual(len(trips), len(JOURNEYS))
+        self.assertTrue(all(t.end <= timezone.now() for t in trips))
+        self.assertFalse(self.demo.is_staff or self.demo.is_superuser)
+
+    def test_demo_can_sign_in_and_browse_trips(self):
+        self.assertTrue(self.client.login(username="demo", password="demo-password"))
+        r = self.client.get(reverse("leafspy_trips", args=[self.car.vin]))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.context["trips"]), 7)
+
+    def test_demo_cannot_change_anything(self):
+        self.client.login(username="demo", password="demo-password")
+        r = self.client.post(reverse("leafspy_device", args=[self.car.vin]), {"action": "regenerate"})
+        self.assertIn(r.status_code, (302, 403))
+        r = self.client.post(reverse("leafspy_device", args=[self.car.vin]), {"action": "delete_readings"})
+        self.assertTrue(LeafSpyReading.objects.filter(car=self.car).exists())
+        r = self.client.patch(f"/api/car/{self.car.vin}/", data="{}", content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_demo_cannot_get_api_tokens(self):
+        r = self.client.post("/api/token/obtain/", {"username": "demo", "password": "demo-password"},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_other_users_are_not_restricted(self):
+        owner = User.objects.create_user("real", "real@example.com", "pw-real-1234")
+        make_car(owner, vin="SJNFAAZE0U0000009")
+        self.client.force_login(owner)
+        r = self.client.post(reverse("leafspy_device", args=["SJNFAAZE0U0000009"]), {"action": "enable"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context["new_secret"])
+
+    def test_demo_signout_allowed(self):
+        self.client.login(username="demo", password="demo-password")
+        self.client.get("/signout")
+        self.assertNotIn("_auth_user_id", self.client.session)
