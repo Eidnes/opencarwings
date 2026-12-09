@@ -1,0 +1,55 @@
+{% extends 'ui/base.html' %}
+{% load i18n %}
+{% block title %} {% translate "LeafSpy upload" %} {% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto py-10 px-4 space-y-6">
+    {% url 'car_detail' car.vin as back_url %}
+    {% translate "LeafSpy upload" as subtitle %}
+    {% include 'leafspy/_header.html' with back_url=back_url subtitle=subtitle %}
+
+    {% if new_secret %}
+    <div class="bg-green-100 border border-green-400 text-green-800 px-4 py-3 rounded space-y-2" role="alert">
+        <strong>{% translate "New device password - shown only once:" %}</strong>
+        <div class="font-mono text-lg break-all select-all">{{ new_secret }}</div>
+        <div class="text-sm">{% translate "Enter it as Password in LeafSpy (Settings > Server). The old password no longer works." %}</div>
+    </div>
+    {% endif %}
+
+    <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md space-y-3 text-gray-800 dark:text-gray-200">
+        <h2 class="text-lg font-semibold">{% translate "Status" %}</h2>
+        {% if device and device.enabled %}
+            <p>{% translate "Enabled." %}
+               {% if device.last_seen_at %}{% translate "Last reading" %}: {{ device.last_seen_at|date:"Y-m-d H:i" }}{% else %}{% translate "No readings received yet." %}{% endif %}</p>
+        {% elif device %}
+            <p>{% translate "Disabled. LeafSpy readings for this car are rejected." %}</p>
+        {% else %}
+            <p>{% translate "Not set up. Only you, as the owner, can enable it." %}</p>
+        {% endif %}
+        <p class="text-sm">{% blocktranslate count n=reading_count %}{{ n }} stored reading{% plural %}{{ n }} stored readings{% endblocktranslate %}
+            &middot; <a class="text-blue-500 hover:underline" href="{% url 'leafspy_trips' car.vin %}">{% translate "Trips" %}</a></p>
+
+        <form method="post" class="flex flex-wrap gap-2">
+            {% csrf_token %}
+            {% if device and device.enabled %}
+                <button name="action" value="regenerate" class="text-white bg-blue-700 hover:bg-blue-800 rounded-lg text-sm px-3.5 py-1.5">{% translate "Regenerate password" %}</button>
+                <button name="action" value="disable" class="text-white bg-gray-600 hover:bg-gray-700 rounded-lg text-sm px-3.5 py-1.5">{% translate "Disable" %}</button>
+            {% else %}
+                <button name="action" value="enable" class="text-white bg-blue-700 hover:bg-blue-800 rounded-lg text-sm px-3.5 py-1.5">{% translate "Enable and create password" %}</button>
+            {% endif %}
+            {% if reading_count %}
+                <button name="action" value="delete_readings" onclick="return confirm('{% translate "Delete all LeafSpy readings for this car?" %}')" class="text-white bg-red-600 hover:bg-red-700 rounded-lg text-sm px-3.5 py-1.5">{% translate "Delete all readings" %}</button>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md space-y-2 text-gray-800 dark:text-gray-200 text-sm">
+        <h2 class="text-lg font-semibold">{% translate "LeafSpy settings (Settings > Server)" %}</h2>
+        <table class="w-full">
+            <tr><td class="pr-4 py-1 font-semibold">URL</td><td class="font-mono break-all select-all">{{ server_url }}</td></tr>
+            <tr><td class="pr-4 py-1 font-semibold">User ID</td><td>{% translate "anything (ignored)" %}</td></tr>
+            <tr><td class="pr-4 py-1 font-semibold">Password</td><td>{% translate "the device password above" %}</td></tr>
+        </table>
+        <p>{% translate "Use https:// - LeafSpy sends the password in the URL. LeafSpy sends to one server at a time." %}</p>
+    </div>
+</div>
+{% endblock %}

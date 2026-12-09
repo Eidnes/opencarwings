@@ -50,6 +50,7 @@ decorated_token_view = \
 
 
 urlpatterns = [
+    path('', include('leafspy.urls')),
     path(f"{os.environ.get('ADMIN_URL', 'admin')}/", admin.site.urls),
     path('apidocs/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     path('', views.car_list, name='car_list'),

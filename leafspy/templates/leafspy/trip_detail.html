@@ -1,0 +1,67 @@
+{% extends 'ui/base.html' %}
+{% load i18n %}
+{% block title %} {% translate "LeafSpy trip" %} {% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto py-10 px-4 space-y-6">
+    {% url 'leafspy_trips' car.vin as back_url %}
+    {% translate "LeafSpy trip" as subtitle %}
+    {% include 'leafspy/_header.html' with back_url=back_url subtitle=subtitle %}
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-gray-800 dark:text-gray-200">
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Start" %}</div><div class="font-semibold">{{ trip.start|date:"Y-m-d H:i" }}</div></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Duration" %}</div><div class="font-semibold">{{ trip.duration }}</div></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Distance (GPS)" %}</div><div class="font-semibold">{{ trip.distance_km|floatformat:1 }} km</div></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">SOC</div><div class="font-semibold">{% if trip.soc_start is not None %}{{ trip.soc_start|floatformat:0 }}% &rarr; {{ trip.soc_end|floatformat:0 }}%{% else %}&ndash;{% endif %}</div></div>
+    </div>
+
+    <div id="leafspyMap" class="rounded-lg shadow" style="height: 420px;"></div>
+
+    <div class="grid sm:grid-cols-3 gap-3">
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs text-gray-600 dark:text-gray-400">SOC %</div><svg id="chart-soc" viewBox="0 0 300 120" class="w-full"></svg></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs text-gray-600 dark:text-gray-400">{% translate "Speed km/h" %}</div><svg id="chart-speed" viewBox="0 0 300 120" class="w-full"></svg></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs text-gray-600 dark:text-gray-400">{% translate "Elevation m" %}</div><svg id="chart-elv" viewBox="0 0 300 120" class="w-full"></svg></div>
+    </div>
+    <p class="text-xs text-gray-500">{% translate "Source: LeafSpy readings uploaded by the owner's phone (user-provided data)." %}</p>
+</div>
+{{ track|json_script:"leafspy-track" }}
+{{ series|json_script:"leafspy-series" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const track = JSON.parse(document.getElementById("leafspy-track").textContent);
+    const series = JSON.parse(document.getElementById("leafspy-series").textContent);
+
+    const map = L.map("leafspyMap");
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    if (track.length) {
+        const line = L.polyline(track, {color: "#2563eb", weight: 4}).addTo(map);
+        L.circleMarker(track[0], {radius: 6, color: "#16a34a", fillOpacity: 1}).addTo(map);
+        L.circleMarker(track[track.length - 1], {radius: 6, color: "#dc2626", fillOpacity: 1}).addTo(map);
+        map.fitBounds(line.getBounds(), {padding: [20, 20]});
+    }
+
+    function chart(id, key, color) {
+        const svg = document.getElementById(id);
+        const pts = series.filter(p => p[key] !== null);
+        if (pts.length < 2) { svg.innerHTML = '<text x="10" y="60" font-size="12" fill="#888">–</text>'; return; }
+        const W = 300, H = 120, pad = 22;
+        const tMax = Math.max(...pts.map(p => p.t)) || 1;
+        const vals = pts.map(p => p[key]);
+        let lo = Math.min(...vals), hi = Math.max(...vals);
+        if (hi === lo) { hi += 1; lo -= 1; }
+        const x = t => pad + (t / tMax) * (W - pad - 4);
+        const y = v => H - pad + 4 - ((v - lo) / (hi - lo)) * (H - pad - 8);
+        const d = pts.map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p[key]).toFixed(1)).join(" ");
+        svg.innerHTML =
+            `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"/>` +
+            `<text x="2" y="12" font-size="10" fill="#888">${hi.toFixed(0)}</text>` +
+            `<text x="2" y="${H - pad + 4}" font-size="10" fill="#888">${lo.toFixed(0)}</text>` +
+            `<text x="${W - 40}" y="${H - 4}" font-size="10" fill="#888">${tMax.toFixed(0)} min</text>`;
+    }
+    chart("chart-soc", "soc", "#16a34a");
+    chart("chart-speed", "speed", "#2563eb");
+    chart("chart-elv", "elv", "#a16207");
+});
+</script>
+{% endblock %}

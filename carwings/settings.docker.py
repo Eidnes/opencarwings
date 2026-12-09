@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'tculink',
     'api',
     'ui',
+    'leafspy',
 ]
 
 MIDDLEWARE = [
@@ -79,6 +80,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'ui.context_processors.load_ver_info',
+                'leafspy.context_processors.leafspy',
             ],
             'libraries': {
                 'math_filters': 'ui.templatetags.math_filters',
@@ -257,3 +259,11 @@ ITERNIO_API_KEY = ""
 
 # Enable or disable Command PIN Enforcement
 PIN_ENFORCE = os.environ.get("PIN_ENFORCE", 'false') == 'true'
+
+# LeafSpy upload (leafspy app): accept readings from the LeafSpy phone app's
+# "Server" option and show them as GPS-tracked trips. Off by default.
+LEAFSPY_UPLOAD_ENABLED = False
+LEAFSPY_REQUIRE_HTTPS = True          # behind a TLS proxy, also set SECURE_PROXY_SSL_HEADER
+LEAFSPY_MIN_INTERVAL_SECONDS = 10     # store at most one reading per car per N seconds
+LEAFSPY_MAX_READINGS_PER_DAY = 5000
+LEAFSPY_MAX_FAILURES_PER_HOUR = 30    # failed device-password attempts per client IP

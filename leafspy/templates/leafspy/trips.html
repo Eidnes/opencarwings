@@ -1,0 +1,31 @@
+{% extends 'ui/base.html' %}
+{% load i18n %}
+{% block title %} {% translate "LeafSpy trips" %} {% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto py-10 px-4 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-4 sm:space-y-0">
+        {% url 'car_detail' car.vin as back_url %}
+        {% translate "LeafSpy trips" as subtitle %}
+        {% include 'leafspy/_header.html' with back_url=back_url subtitle=subtitle %}
+        {% if is_owner %}
+        <a href="{% url 'leafspy_device' car.vin %}" class="text-white bg-blue-700 hover:bg-blue-800 font-medium rounded-lg text-sm px-3.5 py-1.5">{% translate "LeafSpy upload settings" %}</a>
+        {% endif %}
+    </div>
+
+    {% for trip in trips %}
+    <a href="{% url 'leafspy_trip' car.vin trip.id %}" class="block bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md hover:shadow-lg text-gray-800 dark:text-gray-200">
+        <div class="flex justify-between flex-wrap gap-2">
+            <span class="font-semibold">{{ trip.start|date:"Y-m-d H:i" }} &ndash; {{ trip.end|date:"H:i" }}</span>
+            <span>{{ trip.distance_km|floatformat:1 }} km</span>
+        </div>
+        <div class="text-sm text-gray-600 dark:text-gray-400">
+            {% if trip.soc_start is not None %}SOC {{ trip.soc_start|floatformat:0 }}% &rarr; {{ trip.soc_end|floatformat:0 }}% &middot; {% endif %}
+            {% if trip.max_speed_kmh is not None %}max {{ trip.max_speed_kmh|floatformat:0 }} km/h &middot; {% endif %}
+            {{ trip.readings|length }} {% translate "readings" %}
+        </div>
+    </a>
+    {% empty %}
+    <p class="text-gray-700 dark:text-gray-300">{% translate "No LeafSpy trips yet." %}</p>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% load i18n static %}
+<div>
+    <a href="{{ back_url }}" class="inline-block mt-6 text-blue-500 hover:underline text-sm sm:text-base">{% translate "Back" %}</a>
+    <div class="flex flex-row items-center">
+        {% with 'car/'|add:car.color|add:'.png' as car_static %}
+            <img src="{% static car_static %}" style="padding-right: 15px; max-height: 60px; object-fit: cover"/>
+        {% endwith %}
+        <h1 class="text-2xl sm:text-3xl font-semibold text-gray-800 dark:text-gray-200">
+            <span class="text-sm">{{ subtitle }}<br/></span>
+            {{ car.nickname }}
+        </h1>
+    </div>
+</div>
