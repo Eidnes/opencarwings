@@ -32,7 +32,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const map = L.map("leafspyMap");
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
+        // OSM blocks tile requests without a Referer; the page policy is same-origin.
+        referrerPolicy: "origin-when-cross-origin"
     }).addTo(map);
     if (track.length) {
         const line = L.polyline(track, {color: "#2563eb", weight: 4}).addTo(map);
