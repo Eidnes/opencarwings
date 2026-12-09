@@ -290,6 +290,7 @@
             </div>
 
             <div id="trips" class="tab-content{% if trips_act %} active{% endif %}">
+                {% load leafspy_tags %}{% leafspy_journal_trips car %}
                 {% if trips %}
                     <ul class="divide-y divide-gray-200">
                     {% for trip in trips %}

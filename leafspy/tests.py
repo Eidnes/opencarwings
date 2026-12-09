@@ -215,6 +215,13 @@ class TripViewTests(TestCase):
         self.assertEqual(len(d.context["track"]), 10)
         self.assertContains(d, 'id="leafspy-track"')
 
+    def test_vehicle_journal_lists_leafspy_trips(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("probeviewer_home", args=[VIN]))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "LeafSpy trips (GPS track)")
+        self.assertContains(r, reverse("leafspy_trips", args=[VIN]))
+
     def test_stranger_gets_404(self):
         self.client.force_login(self.stranger)
         self.assertEqual(self.client.get(reverse("leafspy_trips", args=[VIN])).status_code, 404)
