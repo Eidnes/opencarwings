@@ -9,7 +9,7 @@
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-gray-800 dark:text-gray-200">
         <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Start" %}</div><div class="font-semibold">{{ trip.start|date:"Y-m-d H:i" }}</div></div>
-        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Duration" %}</div><div class="font-semibold">{{ trip.duration }}</div></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Duration" %}</div><div class="font-semibold">{{ trip.duration_text }}</div></div>
         <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "Distance (GPS)" %}</div><div class="font-semibold">{{ trip.distance_km|floatformat:1 }} km</div></div>
         <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">SOC</div><div class="font-semibold">{% if trip.soc_start is not None %}{{ trip.soc_start|floatformat:0 }}% &rarr; {{ trip.soc_end|floatformat:0 }}%{% else %}&ndash;{% endif %}</div></div>
     </div>

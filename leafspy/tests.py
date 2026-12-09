@@ -173,6 +173,7 @@ class TripSegmentationTests(TestCase):
         self.assertEqual(len(trips), 2)
         self.assertAlmostEqual(trips[0].distance_km, 1.0, delta=0.05)
         self.assertEqual(trips[0].soc_start, 80)
+        self.assertEqual(trips[0].duration_text, "4 min")
 
     def test_power_switch_on_splits_trips(self):
         a = self.drive(self.t0, 10, 55.0)

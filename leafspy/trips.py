@@ -51,6 +51,11 @@ class Trip:
         return self.end - self.start
 
     @property
+    def duration_text(self) -> str:
+        minutes = round(self.duration.total_seconds() / 60)
+        return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
+
+    @property
     def points(self) -> list:
         return [r for r in self.readings if has_position(r)]
 
