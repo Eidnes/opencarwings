@@ -267,3 +267,6 @@ LEAFSPY_REQUIRE_HTTPS = True          # behind a TLS proxy, also set SECURE_PROX
 LEAFSPY_MIN_INTERVAL_SECONDS = 10     # store at most one reading per car per N seconds
 LEAFSPY_MAX_READINGS_PER_DAY = 5000
 LEAFSPY_MAX_FAILURES_PER_HOUR = 30    # failed device-password attempts per client IP
+# Offline place names for trip start/end: path to a places.sqlite file built
+# from OpenStreetMap with manage.py leafspy_build_places. None = no place names.
+LEAFSPY_PLACES_DB = os.environ.get("LEAFSPY_PLACES_DB") or None

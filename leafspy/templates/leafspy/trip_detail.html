@@ -14,7 +14,15 @@
         <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">SOC</div><div class="font-semibold">{% if trip.soc_start is not None %}{{ trip.soc_start|floatformat:0 }}% &rarr; {{ trip.soc_end|floatformat:0 }}%{% else %}&ndash;{% endif %}</div></div>
     </div>
 
+    {% if trip.start_place or trip.end_place %}
+    <div class="grid sm:grid-cols-2 gap-3 text-gray-800 dark:text-gray-200">
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "From" %}</div><div class="font-semibold break-words">{% if trip.start_place %}{{ trip.start_place.long }}{% else %}&ndash;{% endif %}</div></div>
+        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs">{% translate "To" %}</div><div class="font-semibold break-words">{% if trip.end_place %}{{ trip.end_place.long }}{% else %}&ndash;{% endif %}</div></div>
+    </div>
+    {% endif %}
+
     <div id="leafspyMap" class="rounded-lg shadow" style="height: 420px;"></div>
+    {% include "leafspy/_place_credit.html" with pc=place_credit %}
 
     <div class="grid sm:grid-cols-3 gap-3">
         <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow"><div class="text-xs text-gray-600 dark:text-gray-400">SOC %</div><svg id="chart-soc" viewBox="0 0 300 120" class="w-full"></svg></div>
@@ -25,10 +33,23 @@
 </div>
 {{ track|json_script:"leafspy-track" }}
 {{ series|json_script:"leafspy-series" }}
+{{ place_names|json_script:"leafspy-places" }}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const track = JSON.parse(document.getElementById("leafspy-track").textContent);
     const series = JSON.parse(document.getElementById("leafspy-series").textContent);
+    const placeNames = JSON.parse(document.getElementById("leafspy-places").textContent);
+    // Built with textContent, never as HTML: the names come from a data file.
+    function placePopup(label, name) {
+        if (!name) return null;
+        const el = document.createElement("div");
+        const b = document.createElement("strong");
+        b.textContent = label;
+        el.appendChild(b);
+        el.appendChild(document.createElement("br"));
+        el.appendChild(document.createTextNode(name));
+        return el;
+    }
 
     const map = L.map("leafspyMap");
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -38,8 +59,12 @@ document.addEventListener("DOMContentLoaded", function () {
     }).addTo(map);
     if (track.length) {
         const line = L.polyline(track, {color: "#2563eb", weight: 4}).addTo(map);
-        L.circleMarker(track[0], {radius: 6, color: "#16a34a", fillOpacity: 1}).addTo(map);
-        L.circleMarker(track[track.length - 1], {radius: 6, color: "#dc2626", fillOpacity: 1}).addTo(map);
+        const startMarker = L.circleMarker(track[0], {radius: 6, color: "#16a34a", fillOpacity: 1}).addTo(map);
+        const endMarker = L.circleMarker(track[track.length - 1], {radius: 6, color: "#dc2626", fillOpacity: 1}).addTo(map);
+        const startPopup = placePopup(placeNames.start_label, placeNames.start);
+        const endPopup = placePopup(placeNames.end_label, placeNames.end);
+        if (startPopup) startMarker.bindPopup(startPopup);
+        if (endPopup) endMarker.bindPopup(endPopup);
         map.fitBounds(line.getBounds(), {padding: [20, 20]});
     }
 

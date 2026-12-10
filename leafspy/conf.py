@@ -30,3 +30,9 @@ def max_failures_per_hour() -> int:
 def trip_gap_minutes() -> int:
     """A pause longer than this starts a new trip."""
     return int(getattr(settings, "LEAFSPY_TRIP_GAP_MINUTES", 10))
+
+
+def places_db() -> str | None:
+    """Path to the offline place-name file (leafspy/places.py), or None to
+    show trips without place names."""
+    return getattr(settings, "LEAFSPY_PLACES_DB", None) or None

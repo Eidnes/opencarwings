@@ -1,0 +1,1 @@
+{% load i18n %}{% if pc %}<p class="text-xs text-gray-500 dark:text-gray-400">{% translate "Place names:" %} <a href="{{ pc.url }}" target="_blank" rel="noopener" class="underline">{{ pc.text }}</a>{% if pc.licence %} ({{ pc.licence }}){% endif %}. {% translate "Looked up on this server; no positions are sent anywhere." %}</p>{% endif %}

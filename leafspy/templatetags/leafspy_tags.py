@@ -1,6 +1,6 @@
 from django import template
 
-from .. import conf
+from .. import conf, places
 from ..models import LeafSpyReading
 from ..trips import compute_trips
 
@@ -16,4 +16,7 @@ def leafspy_journal_trips(car, limit=5):
         return {"trips": []}
     readings = list(LeafSpyReading.objects.filter(car=car).order_by("received_at", "id"))
     trips = list(reversed(compute_trips(readings)))
-    return {"car": car, "trips": trips[:limit], "count": len(trips)}
+    shown = trips[:limit]
+    return {"car": car, "trips": shown, "count": len(trips),
+            "place_credit": places.attribution() if any(t.place_route for t in shown) else None}
+

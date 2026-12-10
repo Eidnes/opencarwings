@@ -10,8 +10,9 @@ are derived from the readings on demand.
 import math
 from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import cached_property
 
-from . import conf
+from . import conf, places
 
 MIN_TRIP_DISTANCE_KM = 0.2
 
@@ -86,6 +87,23 @@ class Trip:
     def avg_speed_kmh(self):
         hours = self.duration.total_seconds() / 3600
         return self.distance_km / hours if hours > 0 else None
+
+    # Place names come from an offline file on this server (places.py); no
+    # coordinate is sent anywhere. None when there is no name or no file.
+    @cached_property
+    def start_place(self):
+        pts = self.points
+        return places.lookup(pts[0].lat, pts[0].lon) if pts else None
+
+    @cached_property
+    def end_place(self):
+        pts = self.points
+        return places.lookup(pts[-1].lat, pts[-1].lon) if pts else None
+
+    @property
+    def place_route(self):
+        """Town level, for the trip lists: "Valby → Roskilde"."""
+        return places.route_label(self.start_place, self.end_place)
 
 
 def compute_trips(readings) -> list[Trip]:

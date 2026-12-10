@@ -292,3 +292,197 @@ class DemoAccountTests(TestCase):
         self.client.login(username="demo", password="demo-password")
         self.client.get("/signout")
         self.assertNotIn("_auth_user_id", self.client.session)
+
+
+# --- Offline place names (leafspy/places.py) ---------------------------------
+# A tiny synthetic data file per test: no real OpenStreetMap data, no network.
+
+M_PER_DEG_LAT = 111_195.0
+BASE_LAT, BASE_LON = 55.6400, 12.0800  # a made-up street near Roskilde
+DK_BOX = "[[54.5, 57.8, 8.0, 15.2]]"
+
+
+def north(lat, metres):
+    return lat + metres / M_PER_DEG_LAT
+
+
+def build_place_file(path):
+    import sqlite3
+    from . import places
+    conn = sqlite3.connect(path)
+    conn.executescript(places.SCHEMA)
+    conn.executemany("INSERT INTO meta VALUES (?, ?)", [
+        ("attribution", "© OpenStreetMap contributors"),
+        ("attribution_url", "https://www.openstreetmap.org/copyright"),
+        ("licence", "ODbL 1.0"),
+        ("bbox", DK_BOX),
+    ])
+    conn.executemany("INSERT INTO streets VALUES (?, ?)", [(1, "Algade"), (2, "Byvej")])
+    conn.executemany("INSERT INTO localities VALUES (?, ?, ?, ?)",
+                     [(1, "4000", "Roskilde", None), (2, "4000", "Roskilde", "Gundsømagle")])
+    pts = [(BASE_LAT, BASE_LON, 1, 1), (north(BASE_LAT, 5000), BASE_LON, 2, 2)]
+    conn.executemany("INSERT INTO points VALUES (?, ?, ?, ?, ?)",
+                     [(places.cell_of(la, lo), round(la * 1e5), round(lo * 1e5), s, l) for la, lo, s, l in pts])
+    conn.commit()
+    conn.close()
+    return path
+
+
+class PlaceFileMixin:
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from . import places
+        super().setUp()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.place_file = build_place_file(Path(self._tmp.name) / "places.sqlite")
+        places.reset(self.place_file)
+
+    def tearDown(self):
+        from . import places
+        places.reset()  # back to settings, and close the file before deleting it
+        self._tmp.cleanup()
+        super().tearDown()
+
+
+class PlaceLookupTests(PlaceFileMixin, TestCase):
+    def test_point_near_street_gives_street_and_town(self):
+        from . import places
+        p = places.lookup(north(BASE_LAT, 40), BASE_LON)
+        self.assertEqual((p.street, p.short, p.long), ("Algade", "Roskilde", "Algade, 4000 Roskilde"))
+
+    def test_local_place_name_is_used(self):
+        from . import places
+        p = places.lookup(north(BASE_LAT, 5000), BASE_LON + 0.0005)
+        self.assertEqual((p.short, p.long), ("Gundsømagle", "Byvej, Gundsømagle, 4000 Roskilde"))
+
+    def test_far_from_street_gives_town_only_then_nothing(self):
+        from . import places
+        p = places.lookup(north(BASE_LAT, 800), BASE_LON)
+        self.assertEqual((p.street, p.long), (None, "4000 Roskilde"))
+        self.assertIsNone(places.lookup(north(BASE_LAT, 2600), BASE_LON))
+
+    def test_abroad_and_bad_input_give_none(self):
+        from . import places
+        self.assertIsNone(places.lookup(52.52, 13.40))  # Berlin, outside the file's coverage
+        self.assertIsNone(places.lookup(None, None))
+        self.assertIsNone(places.lookup("x", "y"))
+
+    def test_route_label(self):
+        from . import places
+        a = places.lookup(BASE_LAT, BASE_LON)
+        b = places.lookup(north(BASE_LAT, 5000), BASE_LON)
+        self.assertEqual(places.route_label(a, b), "Roskilde → Gundsømagle")
+        self.assertEqual(places.route_label(a, a), "Roskilde")
+        self.assertEqual(places.route_label(a, None), "From Roskilde")
+        self.assertEqual(places.route_label(None, b), "To Gundsømagle")
+        self.assertIsNone(places.route_label(None, None))
+
+    def test_attribution_comes_from_the_file(self):
+        from . import places
+        self.assertEqual(places.attribution(), {"text": "© OpenStreetMap contributors",
+                                                "url": "https://www.openstreetmap.org/copyright",
+                                                "licence": "ODbL 1.0"})
+
+
+class PlaceFileMissingTests(TestCase):
+    def tearDown(self):
+        from . import places
+        places.reset()
+
+    @override_settings(LEAFSPY_PLACES_DB=None)
+    def test_not_configured_means_no_names(self):
+        from . import places
+        places.reset()
+        self.assertIsNone(places.lookup(BASE_LAT, BASE_LON))
+        self.assertIsNone(places.attribution())
+
+    @override_settings(LEAFSPY_PLACES_DB="/no/such/places.sqlite")
+    def test_missing_file_is_logged_once_and_gives_no_names(self):
+        from . import places
+        places.reset()
+        with self.assertLogs("leafspy.places", "INFO") as logs:
+            self.assertIsNone(places.lookup(BASE_LAT, BASE_LON))
+            self.assertIsNone(places.lookup(BASE_LAT, BASE_LON))
+        self.assertEqual(len(logs.records), 1)
+
+    def test_unreadable_file_gives_no_names(self):
+        import tempfile
+        from pathlib import Path
+        from . import places
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "places.sqlite"
+            bad.write_bytes(b"not a database")
+            places.reset(bad)
+            with self.assertLogs("leafspy.places", "WARNING"):
+                self.assertIsNone(places.lookup(BASE_LAT, BASE_LON))
+            places.reset()
+
+
+@override_settings(LEAFSPY_UPLOAD_ENABLED=True)
+class PlaceNameViewTests(PlaceFileMixin, TestCase):
+    """A trip from Algade (Roskilde) to Byvej (Gundsømagle), 5 km north."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner = User.objects.create_user("owner", "owner@example.com", "pw-owner-123")
+        self.car = make_car(self.owner)
+        t0 = timezone.now()
+        LeafSpyReading.objects.bulk_create([
+            reading(self.car, t0 + timedelta(seconds=30 * i), north(BASE_LAT, 5000 * i / 9), BASE_LON,
+                    soc=80 - i, power_sw=1) for i in range(10)])
+        self.client.force_login(self.owner)
+
+    def test_trip_list_shows_route_and_credit(self):
+        r = self.client.get(reverse("leafspy_trips", args=[VIN]))
+        self.assertContains(r, "Roskilde → Gundsømagle")
+        self.assertContains(r, 'href="https://www.openstreetmap.org/copyright"')
+        self.assertContains(r, "ODbL 1.0")
+
+    def test_trip_detail_shows_street_level_names_and_popups(self):
+        trip_id = self.client.get(reverse("leafspy_trips", args=[VIN])).context["trips"][0].id
+        r = self.client.get(reverse("leafspy_trip", args=[VIN, trip_id]))
+        self.assertContains(r, "Algade, 4000 Roskilde")
+        self.assertContains(r, "Byvej, Gundsømagle, 4000 Roskilde")
+        self.assertEqual(r.context["place_names"]["start"], "Algade, 4000 Roskilde")
+        self.assertContains(r, 'id="leafspy-places"')
+        self.assertContains(r, 'href="https://www.openstreetmap.org/copyright"')
+
+    def test_vehicle_journal_shows_route(self):
+        r = self.client.get(reverse("probeviewer_home", args=[VIN]))
+        self.assertContains(r, "Roskilde → Gundsømagle")
+        self.assertContains(r, 'href="https://www.openstreetmap.org/copyright"')
+
+    def test_trip_abroad_has_no_names_or_credit(self):
+        LeafSpyReading.objects.all().delete()
+        t0 = timezone.now()
+        LeafSpyReading.objects.bulk_create([
+            reading(self.car, t0 + timedelta(seconds=30 * i), 52.52 + 0.001 * i, 13.40, power_sw=1)
+            for i in range(10)])
+        r = self.client.get(reverse("leafspy_trips", args=[VIN]))
+        self.assertEqual(len(r.context["trips"]), 1)
+        self.assertNotContains(r, "→ ")
+        self.assertNotContains(r, "openstreetmap.org/copyright")
+        trip_id = r.context["trips"][0].id
+        d = self.client.get(reverse("leafspy_trip", args=[VIN, trip_id]))
+        self.assertEqual(d.context["place_names"]["start"], None)
+        self.assertNotContains(d, "openstreetmap.org/copyright")
+
+    def test_pages_work_without_the_file(self):
+        from . import places
+        with override_settings(LEAFSPY_PLACES_DB=None):
+            places.reset()
+            r = self.client.get(reverse("leafspy_trips", args=[VIN]))
+            self.assertEqual(r.status_code, 200)
+            self.assertNotContains(r, "Gundsømagle")
+            self.assertNotContains(r, "openstreetmap.org/copyright")
+            trip_id = r.context["trips"][0].id
+            self.assertEqual(self.client.get(reverse("leafspy_trip", args=[VIN, trip_id])).status_code, 200)
+            self.assertEqual(self.client.get(reverse("probeviewer_home", args=[VIN])).status_code, 200)
+
+    def test_lookups_never_touch_the_network(self):
+        import socket
+        with mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used")):
+            from . import places
+            places.reset(self.place_file)
+            self.assertEqual(places.lookup(BASE_LAT, BASE_LON).short, "Roskilde")

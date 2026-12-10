@@ -18,6 +18,7 @@
             <span class="font-semibold">{{ trip.start|date:"Y-m-d H:i" }} &ndash; {{ trip.end|date:"H:i" }}</span>
             <span>{{ trip.distance_km|floatformat:1 }} km</span>
         </div>
+        {% if trip.place_route %}<div class="text-sm font-medium break-words">{{ trip.place_route }}</div>{% endif %}
         <div class="text-sm text-gray-600 dark:text-gray-400">
             {% if trip.soc_start is not None %}SOC {{ trip.soc_start|floatformat:0 }}% &rarr; {{ trip.soc_end|floatformat:0 }}% &middot; {% endif %}
             {% if trip.max_speed_kmh is not None %}max {{ trip.max_speed_kmh|floatformat:0 }} km/h &middot; {% endif %}
@@ -27,5 +28,6 @@
     {% empty %}
     <p class="text-gray-700 dark:text-gray-300">{% translate "No LeafSpy trips yet." %}</p>
     {% endfor %}
+    {% include "leafspy/_place_credit.html" with pc=place_credit %}
 </div>
 {% endblock %}

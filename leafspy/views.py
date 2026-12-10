@@ -5,13 +5,14 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_http_methods
 
 from db.models import Car
 from tculink.coordinators import CommonPermissions
 from ui.utils import get_permission_car_or_404
 
-from . import conf
+from . import conf, places
 from .models import LeafSpyDevice, LeafSpyReading, hash_secret
 from .trips import compute_trips, has_position
 
@@ -159,6 +160,7 @@ def trip_list(request, vin):
     car, trips = _trips_for(request, vin)
     return render(request, "leafspy/trips.html", {
         "car": car, "trips": list(reversed(trips)), "is_owner": car.owner_id == request.user.id,
+        "place_credit": places.attribution() if any(t.place_route for t in trips) else None,
     })
 
 
@@ -176,7 +178,12 @@ def trip_detail(request, vin, trip_id):
         "elv": r.elevation_m,
     } for r in trip.readings]
     track = [[r.lat, r.lon] for r in trip.readings if has_position(r)]
+    start, end = trip.start_place, trip.end_place
     return render(request, "leafspy/trip_detail.html", {
         "car": car, "trip": trip,
         "track": track, "series": series,
+        # Street-level names for the map markers' popups (None = no popup).
+        "place_names": {"start": start.long if start else None, "end": end.long if end else None,
+                        "start_label": gettext("Start"), "end_label": gettext("End")},
+        "place_credit": places.attribution() if (start or end) else None,
     })
