@@ -237,6 +237,16 @@ def _with_demo_middleware():
     return s.MIDDLEWARE + ["leafspy.middleware.DemoReadOnlyMiddleware"]
 
 
+@override_settings(LEAFSPY_UPLOAD_ENABLED=True, LEAFSPY_DEMO_USERNAME="demo", LEAFSPY_DEMO_PASSWORD="")
+class DemoPasswordRequiredTests(TestCase):
+    def test_no_demo_account_without_an_explicit_password(self):
+        from django.core.exceptions import ImproperlyConfigured
+        from .demo import seed_demo
+        with self.assertRaises(ImproperlyConfigured):
+            seed_demo()
+        self.assertFalse(User.objects.filter(username="demo").exists())
+
+
 @override_settings(LEAFSPY_UPLOAD_ENABLED=True, LEAFSPY_DEMO_USERNAME="demo", LEAFSPY_DEMO_PASSWORD="demo-password")
 class DemoAccountTests(TestCase):
     def setUp(self):

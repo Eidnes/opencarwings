@@ -12,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 
@@ -68,7 +69,11 @@ def seed_demo(password: str | None = None, now=None) -> Car | None:
     username = getattr(settings, "LEAFSPY_DEMO_USERNAME", None)
     if not username:
         return None
-    password = password or getattr(settings, "LEAFSPY_DEMO_PASSWORD", "demo-password")
+    # No built-in default: a demo account only exists with a password the
+    # operator chose (and is happy to publish).
+    password = password or getattr(settings, "LEAFSPY_DEMO_PASSWORD", None)
+    if not password:
+        raise ImproperlyConfigured("LEAFSPY_DEMO_USERNAME is set but LEAFSPY_DEMO_PASSWORD is not.")
     user = User.objects.filter(username=username).first()
     if user is None:
         user = User(username=username, email=f"{username}@example.com")
