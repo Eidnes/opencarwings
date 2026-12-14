@@ -13,6 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import status, permissions
+from rest_framework.authtoken.models import Token as APIKeyToken
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import APIException
 from rest_framework.generics import get_object_or_404, RetrieveAPIView, UpdateAPIView, DestroyAPIView, CreateAPIView, \
@@ -27,19 +28,20 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from api.models import TokenMetadata
 from api.serializers import JWTTokenObtainPairSerializer, TokenMetadataUpdateSerializer, TokenMetadataSerializer, \
-    JWTTokenLoginSerializer, PinChangeSerializer, AccountDetailSerializer, APIErrorSerializer, SharedAccessClaimSerializer
+    JWTTokenLoginSerializer, PinChangeSerializer, AccountDetailSerializer, APIErrorSerializer, \
+    SharedAccessClaimSerializer, CarTransferRequestSerializer, CarTransferRequestResultSerializer
 from db import CommandPinError
-from db.models import Car, AlertHistory, COMMAND_TYPES, CRMDistanceRecord, SENSITIVE_COMMANDS, SharedAccess
+from db.models import Car, AlertHistory, COMMAND_TYPES, CRMDistanceRecord, SENSITIVE_COMMANDS, SharedAccess, \
+    CarTransferRequest
 from tculink.coordinators import TCUCoordinatorError, CommandArgumentError, SMSProviderError, Command, get_permissions, \
     CommonPermissions
 from tculink.coordinators.stub import send_command_using_provider
 from tculink.utils import permissions as ocw_permissions
 from ui.serializers import CarSerializer, CarSerializerList, AlertHistorySerializer, \
     CommandResponseSerializer, CommandErrorSerializer, CarUpdatingSerializer, CRMDistanceRecordSerializer, \
-    CommandTimerSettingSerializer, TCUPermissionSerializer, SharedAccessSerializer, SharedAccessOwnerSerializer, \
+    CommandTimerSettingSerializer, TCUPermissionSerializer, SharedAccessOwnerSerializer, \
     SharedAccessModifySerializer
 from ui.utils import get_permissible_car_or_404, get_permission_car_or_404
-from rest_framework.authtoken.models import Token as APIKeyToken
 
 logger = logging.getLogger("api")
 
@@ -210,17 +212,17 @@ class CommandTimerApiView(ListAPIView, CreateAPIView):
 
 @method_decorator(name='get', decorator=swagger_auto_schema(
     tags=['shared access'],
-    responses={status.HTTP_200_OK: SharedAccessSerializer()}
+    responses={status.HTTP_200_OK: SharedAccessOwnerSerializer()}
 ))
 @method_decorator(name='put', decorator=swagger_auto_schema(
     tags=['shared access'],
     request_body=SharedAccessModifySerializer(),
-    responses={status.HTTP_200_OK: SharedAccessSerializer()}
+    responses={status.HTTP_200_OK: SharedAccessOwnerSerializer()}
 ))
 @method_decorator(name='patch', decorator=swagger_auto_schema(
     tags=['shared access'],
     request_body=SharedAccessModifySerializer(),
-    responses={status.HTTP_200_OK: SharedAccessSerializer()}
+    responses={status.HTTP_200_OK: SharedAccessOwnerSerializer()}
 ))
 @method_decorator(name='delete', decorator=swagger_auto_schema(
     tags=['shared access'],
@@ -243,17 +245,19 @@ class SharedAccessRetrieveApiView(RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         car_vin = self.kwargs['vin']
         user = self.request.user
+        if self.request.method == 'DELETE':
+            return SharedAccess.objects.filter(Q(car__vin=car_vin), Q(car__owner=user) | Q(user=user))
         return SharedAccess.objects.filter(car__vin=car_vin, car__owner=user)
 
 @method_decorator(name='get', decorator=swagger_auto_schema(
     tags=['shared access'],
-    responses={status.HTTP_200_OK: SharedAccessSerializer(many=True)}
+    responses={status.HTTP_200_OK: SharedAccessOwnerSerializer(many=True)}
 ))
 @method_decorator(name='post', decorator=swagger_auto_schema(
     tags=['shared access'],
     operation_description='Create new shared access invite (requires 2FA code if enabled)',
     request_body=SharedAccessModifySerializer(),
-    responses={status.HTTP_200_OK: SharedAccessSerializer()}
+    responses={status.HTTP_200_OK: SharedAccessOwnerSerializer()}
 ))
 class SharedAccessListCreateApiView(ListCreateAPIView):
     permission_classes = [IsAuthenticated, DenyAPIKey]
@@ -532,6 +536,53 @@ def shared_access_invite(request, code):
             return Response(status=status.HTTP_204_NO_CONTENT)
         raise APIException(_("Access cannot be granted."))
     serializer = SharedAccessClaimSerializer(shared_access)
+    return Response(serializer.data)
+
+@swagger_auto_schema(
+    operation_description="Get transfer request info",
+    method='get',
+    tags=['transfer'],
+    responses={
+        200: CarTransferRequestSerializer(),
+        409: 'This invite was sent to a different email address. Sign in with the account that uses that address.',
+        401: 'Not authorized',
+        404: 'Transfer request not found',
+    }
+)
+@swagger_auto_schema(
+    operation_description="Accept transfer request and become new owner",
+    method='post',
+    tags=['transfer'],
+    responses={
+        200: CarTransferRequestResultSerializer(),
+        409: 'This invite was sent to a different email address. Sign in with the account that uses that address.',
+        401: 'Not authorized',
+        404: 'Transfer request not found',
+    }
+)
+@api_view(['GET', 'POST'])
+def transfer_invite(request, code):
+    if not request.user.is_authenticated:
+        return Response(status=status.HTTP_401_UNAUTHORIZED)
+    transfer_request = get_object_or_404(
+        CarTransferRequest.active().select_related('car__owner'),
+        transfer_code=code,
+    )
+    if not transfer_request.can_be_claimed_by(request.user):
+        return Response(status=status.HTTP_409_CONFLICT)
+    if request.method == 'POST':
+        car = transfer_request.car
+        transfer_request.claim(request.user)
+        message = _("You now own %(car)s.") % {'car': car.nickname or car.vin}
+        if car.tcu_type == "continental2012":
+            message = _("You now own %(car)s. To let the car connect, sign in on its navigation unit with your CARWINGS username and password.") % {'car': car.nickname or car.vin}
+        serializer = CarTransferRequestResultSerializer(
+            {
+                "message": message
+            }
+        )
+    else:
+        serializer = CarTransferRequestSerializer(transfer_request)
     return Response(serializer.data)
 
 @swagger_auto_schema(

@@ -17,14 +17,14 @@ django-mathfilters==1.0.0
 geopy==2.5.0
 pillow==13.0.0
 pngquant==3.0.3
-python-dateutil~=2.9.0
+python-dateutil~=4.0.0
 pycryptodome~=4.6.0
 pytz==2026.5
 suntime~=1.4.0
 daphne~=4.2.3
 setuptools
-PyOTP~=2.12.2
+PyOTP~=2.12.4
 qrcode~=8.2
 Twisted[tls,http2]~=26.10.0
 xxhash~=4.1.0
-django-stubs-ext==6.1.2
+django-stubs-ext==6.1.3
